@@ -301,3 +301,70 @@ buildNav();
 applyAll();
 var dl0=sGet("dl","");
 if(dl0&&LG[dl0])openLeague(dl0);else home();
+/* ===== UI Upgrade (Banners & Icons) ===== */
+(function(){
+  var calSvg = ico('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 26);
+  var starSvg = ico('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>', 26);
+  var clkSvg = ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 14);
+  var playSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+
+  // 1. Hero slide жаңыртуу (саат жана play иконкасы)
+  heroSlide = function(c, e, m) {
+    MM[m.id] = m;
+    var dt = new Date(m.utcDate);
+    var today = calKey(dt) == calKey(new Date());
+    var when = (today ? "Today" : dt.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"})) + ", " + dt.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+    return '<div class="hero">' +
+      (e ? '<img class="wm" src="' + e + '" onerror="this.style.display=\'none\'">' : '') +
+      '<span class="bdg">' + LG[c].n + '</span>' +
+      '<div class="hcs"><img src="' + (m.homeTeam.crest || '') + '" onerror="this.style.display=\'none\'"><img src="' + (m.awayTeam.crest || '') + '" onerror="this.style.display=\'none\'"></div>' +
+      '<h2>' + nm(m.homeTeam) + '<span>vs</span>' + nm(m.awayTeam) + '</h2>' +
+      '<div class="hd">' + clkSvg + ' ' + when + '</div>' +
+      '<button class="hb" onclick="hmGo(\'' + c + '\',' + m.id + ')">' + playSvg + ' View Match →</button>' +
+    '</div>';
+  };
+
+  // 2. Home бөлүмдөрүнө иконкаларды кошуу
+  var oldHome = home;
+  home = function() {
+    oldHome();
+    var tt = document.getElementById("hmTT");
+    if (tt && tt.parentElement) {
+      var dot = tt.parentElement.querySelector(".dot");
+      if (dot) dot.outerHTML = '<span class="hsec-ic">' + ico('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 16) + '</span>';
+    }
+    var secs = document.querySelectorAll("#hh .hsec");
+    if (secs[1]) {
+      secs[1].classList.add("plain");
+      var b = secs[1].querySelector("b");
+      if (b) b.innerHTML = '<span style="color:#6ea0ff;display:flex">' + ico('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>', 20) + '</span>Leagues';
+    }
+  };
+
+  // 3. Calendar баракчасына баннер кошуу
+  var oldCal = calPage;
+  calPage = function() {
+    oldCal();
+    var art = document.querySelector("#app .art");
+    if (art) {
+      var h1 = art.querySelector("h1");
+      if (h1) h1.remove();
+      art.insertAdjacentHTML("afterbegin", '<div class="pbn"><div class="pbn-ic">' + calSvg + '</div><div><h1>Calendar</h1><p>Daily schedule & match results</p></div></div>');
+    }
+  };
+
+  // 4. Favorites баракчасына баннер кошуу
+  var oldFav = favPage;
+  favPage = function() {
+    oldFav();
+    var art = document.querySelector("#app .art");
+    if (art) {
+      var h1 = art.querySelector("h1");
+      if (h1) h1.remove();
+      art.insertAdjacentHTML("afterbegin", '<div class="pbn"><div class="pbn-ic">' + starSvg + '</div><div><h1>Favorites</h1><p>Follow your favorite football clubs</p></div></div>');
+    }
+  };
+
+  // Азыр ачык турган баракчаны дароо жаңыртуу
+  if (!cur) home();
+})();
