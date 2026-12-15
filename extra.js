@@ -301,7 +301,9 @@ buildNav();
 applyAll();
 var dl0=sGet("dl","");
 if(dl0&&LG[dl0])openLeague(dl0);else home();
-/* ===== Match Countdown & Fan Poll Widget (LUMENDX) ===== */
+/* ===== Real-Time Match Countdown & Fan Poll (LUMENDX) ===== */
+var FIREBASE_URL = "https://lumendx-votes-default-rtdb." + "firebaseio.com";
+
 var ldxTmr = null;
 function ldxFmt(ms) {
   if (ms <= 0) return "<span style='color:var(--ac);font-weight:bold'>● LIVE / Started</span>";
@@ -313,45 +315,47 @@ function ldxFmt(ms) {
   return (d > 0 ? d + "d : " : "") + p(h) + "h : " + p(m) + "m : <b style='color:var(--ac)'>" + p(s) + "s</b>";
 }
 
+function ldxDrawPoll(m, boxId, votes, choice) {
+  var pl = document.getElementById(boxId + "_pl");
+  if (!pl) return;
+  var hName = nm(m.homeTeam), aName = nm(m.awayTeam);
+  var v1 = (votes && votes.t1) || 0,
+      vx = (votes && votes.dx) || 0,
+      v2 = (votes && votes.t2) || 0;
+  var tot = v1 + vx + v2;
+
+  if (!choice) {
+    pl.innerHTML = '<div style="font-size:12px;color:var(--mu);margin-bottom:8px;font-weight:600">Who will win? (' + tot + ' votes)</div>' +
+      '<div style="display:flex;gap:8px">' +
+      '<button onclick="ldxCast(' + m.id + ',\'t1\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">1 · ' + hName + '</button>' +
+      '<button onclick="ldxCast(' + m.id + ',\'dx\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">X · Draw</button>' +
+      '<button onclick="ldxCast(' + m.id + ',\'t2\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">2 · ' + aName + '</button>' +
+      '</div>';
+    return;
+  }
+
+  var p1 = tot ? Math.round((v1 * 100) / tot) : 0;
+  var px = tot ? Math.round((vx * 100) / tot) : 0;
+  var p2 = tot ? (100 - p1 - px) : 0;
+
+  pl.innerHTML = '<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px">' +
+    '<span style="color:var(--ac)">1: ' + p1 + '% (' + v1 + ')</span>' +
+    '<span style="color:var(--mu)">X: ' + px + '% (' + vx + ')</span>' +
+    '<span>2: ' + p2 + '% (' + v2 + ')</span></div>' +
+    '<div style="display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--soft)">' +
+    '<div style="width:' + p1 + '%;background:var(--ac);transition:width .4s"></div>' +
+    '<div style="width:' + px + '%;background:var(--mu);opacity:.5;transition:width .4s"></div>' +
+    '<div style="width:' + p2 + '%;background:var(--tx);opacity:.8;transition:width .4s"></div></div>' +
+    '<div style="font-size:11px;color:var(--mu);text-align:right;margin-top:6px">Total real votes: ' + tot + '</div>';
+}
+
 function ldxRenderWidget(m, boxId) {
   var box = document.getElementById(boxId);
   if (!box || !m) return;
   var t = new Date(m.utcDate).getTime();
   var hName = nm(m.homeTeam), aName = nm(m.awayTeam);
-  var key = "ldx_v_" + m.id;
   var saved = null;
-  try { saved = localStorage.getItem(key); } catch (e) {}
-
-  var base = {
-    t1: 35 + (m.id % 25),
-    dx: 15 + (m.id % 12),
-    t2: 30 + ((m.id * 3) % 25)
-  };
-  if (saved && base[saved] !== undefined) base[saved]++;
-
-  var drawPoll = function(choice) {
-    var tot = base.t1 + base.dx + base.t2;
-    var p1 = Math.round((base.t1 * 100) / tot);
-    var px = Math.round((base.dx * 100) / tot);
-    var p2 = 100 - p1 - px;
-    if (!choice) {
-      return '<div style="font-size:12px;color:var(--mu);margin-bottom:8px;font-weight:600">Who will win?</div>' +
-        '<div style="display:flex;gap:8px">' +
-        '<button onclick="ldxCast(' + m.id + ',\'t1\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">1 · ' + hName + '</button>' +
-        '<button onclick="ldxCast(' + m.id + ',\'dx\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">X · Draw</button>' +
-        '<button onclick="ldxCast(' + m.id + ',\'t2\',\'' + boxId + '\')" style="flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer">2 · ' + aName + '</button>' +
-        '</div>';
-    }
-    return '<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px">' +
-      '<span style="color:var(--ac)">1: ' + p1 + '%</span>' +
-      '<span style="color:var(--mu)">X: ' + px + '%</span>' +
-      '<span>2: ' + p2 + '%</span></div>' +
-      '<div style="display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--soft)">' +
-      '<div style="width:' + p1 + '%;background:var(--ac);transition:width .4s"></div>' +
-      '<div style="width:' + px + '%;background:var(--mu);opacity:.5;transition:width .4s"></div>' +
-      '<div style="width:' + p2 + '%;background:var(--tx);opacity:.8;transition:width .4s"></div></div>' +
-      '<div style="font-size:11px;color:var(--mu);text-align:right;margin-top:6px">Total votes: ' + tot + '</div>';
-  };
+  try { saved = localStorage.getItem("ldx_rv_" + m.id); } catch (e) {}
 
   box.innerHTML = '<div style="background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
@@ -359,7 +363,12 @@ function ldxRenderWidget(m, boxId) {
     '<span id="' + boxId + '_tm" style="font-size:13px;font-variant-numeric:tabular-nums;background:var(--soft);padding:4px 10px;border-radius:8px;border:1px solid var(--bd)">' + ldxFmt(t - Date.now()) + '</span></div>' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-weight:700;font-size:14px">' +
     '<span>' + cr(m.homeTeam) + hName + '</span><span style="color:var(--mu);font-size:12px">VS</span><span>' + cr(m.awayTeam) + aName + '</span></div>' +
-    '<div id="' + boxId + '_pl">' + drawPoll(saved) + '</div></div>';
+    '<div id="' + boxId + '_pl"><div style="font-size:12px;color:var(--mu)">Loading votes...</div></div></div>';
+
+  fetch(FIREBASE_URL + "/votes/" + m.id + ".json")
+    .then(function(r) { return r.json(); })
+    .then(function(data) { ldxDrawPoll(m, boxId, data || { t1: 0, dx: 0, t2: 0 }, saved); })
+    .catch(function() { ldxDrawPoll(m, boxId, { t1: 0, dx: 0, t2: 0 }, saved); });
 
   if (ldxTmr) clearInterval(ldxTmr);
   ldxTmr = setInterval(function() {
@@ -369,38 +378,43 @@ function ldxRenderWidget(m, boxId) {
 }
 
 function ldxCast(id, choice, boxId) {
-  try { localStorage.setItem("ldx_v_" + id, choice); } catch (e) {}
-  if (MM[id]) ldxRenderWidget(MM[id], boxId);
+  try { localStorage.setItem("ldx_rv_" + id, choice); } catch (e) {}
+  var m = MM[id];
+  if (!m) return;
+  var url = FIREBASE_URL + "/votes/" + id + ".json";
+  fetch(url)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var v = data || { t1: 0, dx: 0, t2: 0 };
+      v[choice] = (v[choice] || 0) + 1;
+      return fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(v)
+      }).then(function() { return v; });
+    })
+    .then(function(updated) { ldxDrawPoll(m, boxId, updated, choice); });
 }
 
-/* Home бетине кошуу */
 var _origHmFill = hmFill;
 hmFill = function(r) {
   _origHmFill(r);
   var P = pickHero(r);
-  var hh = document.getElementById("hh");
-  var dots = document.getElementById("hmD");
+  var hh = document.getElementById("hh"), dots = document.getElementById("hmD");
   if (hh && dots && P.hero.length) {
     var w = document.getElementById("ldxHomeW");
-    if (!w) {
-      w = document.createElement("div");
-      w.id = "ldxHomeW";
-      dots.insertAdjacentElement("afterend", w);
-    }
+    if (!w) { w = document.createElement("div"); w.id = "ldxHomeW"; dots.insertAdjacentElement("afterend", w); }
     ldxRenderWidget(P.hero[0].m, "ldxHomeW");
   }
 };
 
-/* View Match баракчасына кошуу */
 if (typeof openMatch === "function") {
   var _origOpenMatch = openMatch;
   openMatch = function(id) {
     _origOpenMatch(id);
     var m = MM[id], lc = document.getElementById("lc");
     if (m && lc && m.status !== "FINISHED") {
-      var mw = document.createElement("div");
-      mw.id = "ldxMatchW";
-      lc.appendChild(mw);
+      var mw = document.createElement("div"); mw.id = "ldxMatchW"; lc.appendChild(mw);
       ldxRenderWidget(m, "ldxMatchW");
     }
   };
