@@ -419,3 +419,101 @@ if (typeof openMatch === "function") {
     }
   };
 }
+/* ===== Live Match Fan Chat (LUMENDX + Firebase) ===== */
+var ldxChatTmr = null;
+
+function ldxEsc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function ldxLoadChat(id) {
+  var list = document.getElementById("ldxChatList");
+  if (!list) return;
+  fetch(FIREBASE_URL + "/chats/" + id + ".json?orderBy=\"$key\"&limitToLast=25")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var el = document.getElementById("ldxChatList");
+      if (!el) return;
+      if (!data) {
+        el.innerHTML = '<div style="text-align:center;color:var(--mu);font-size:12px;padding:16px 0">No messages yet. Be the first to comment! ⚽</div>';
+        return;
+      }
+      var keys = Object.keys(data);
+      var html = keys.map(function(k) {
+        var msg = data[k];
+        var tm = msg.t ? new Date(msg.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+        return '<div style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px">' +
+          '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">' +
+          '<b style="color:var(--ac)">' + ldxEsc(msg.u || "Fan") + '</b>' +
+          '<span style="color:var(--mu)">' + tm + '</span></div>' +
+          '<div style="color:var(--tx);word-break:break-word">' + ldxEsc(msg.m || "") + '</div></div>';
+      }).join("");
+      var atBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 50;
+      el.innerHTML = html;
+      if (atBottom) el.scrollTop = el.scrollHeight;
+    })
+    .catch(function() {});
+}
+
+function ldxSendChat(id) {
+  var inp = document.getElementById("ldxChatInp");
+  var nmInp = document.getElementById("ldxChatName");
+  if (!inp) return;
+  var txt = inp.value.trim();
+  if (!txt) return;
+  var user = (nmInp && nmInp.value.trim()) || "Fan";
+  try { localStorage.setItem("ldx_uname", user); } catch (e) {}
+  inp.value = "";
+
+  fetch(FIREBASE_URL + "/chats/" + id + ".json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ u: user.slice(0, 20), m: txt.slice(0, 200), t: Date.now() })
+  }).then(function() {
+    ldxLoadChat(id);
+    var el = document.getElementById("ldxChatList");
+    if (el) el.scrollTop = el.scrollHeight;
+  });
+}
+
+function ldxInitChat(m) {
+  var lc = document.getElementById("lc");
+  if (!lc || !m) return;
+  var savedName = "";
+  try { savedName = localStorage.getItem("ldx_uname") || ""; } catch (e) {}
+
+  var box = document.createElement("div");
+  box.id = "ldxChatBox";
+  box.innerHTML = '<div style="background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+    '<b style="font-size:14px;color:var(--tx)">💬 Live Fan Chat</b>' +
+    '<span style="font-size:11px;color:var(--ac);font-weight:600">● Live</span></div>' +
+    '<div id="ldxChatList" style="max-height:220px;overflow-y:auto;margin-bottom:10px;padding-right:4px">' +
+    '<div style="text-align:center;color:var(--mu);font-size:12px;padding:12px">Loading chat...</div></div>' +
+    '<div style="display:flex;gap:6px;margin-bottom:6px">' +
+    '<input id="ldxChatName" value="' + ldxEsc(savedName) + '" placeholder="Your name..." maxlength="20" style="width:110px;padding:8px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-size:12px;outline:none">' +
+    '<input id="ldxChatInp" placeholder="Write a comment..." maxlength="200" onkeydown="if(event.key===\'Enter\')ldxSendChat(' + m.id + ')" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--tx);font-size:13px;outline:none">' +
+    '<button onclick="ldxSendChat(' + m.id + ')" style="padding:8px 14px;border-radius:10px;border:none;background:var(--ac);color:#fff;font-weight:700;font-size:13px;cursor:pointer">➤</button>' +
+    '</div></div>';
+
+  lc.appendChild(box);
+  ldxLoadChat(m.id);
+
+  if (ldxChatTmr) clearInterval(ldxChatTmr);
+  ldxChatTmr = setInterval(function() {
+    if (!document.getElementById("ldxChatList")) {
+      clearInterval(ldxChatTmr);
+      return;
+    }
+    ldxLoadChat(m.id);
+  }, 4000);
+}
+
+/* View Match ачылганда чатты кошуу */
+if (typeof openMatch === "function") {
+  var _prevOpenMatch = openMatch;
+  openMatch = function(id) {
+    _prevOpenMatch(id);
+    if (MM[id]) ldxInitChat(MM[id]);
+  };
+}
