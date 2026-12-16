@@ -517,3 +517,120 @@ if (typeof openMatch === "function") {
     if (MM[id]) ldxInitChat(MM[id]);
   };
 }
+var curTeam=null;
+function shell(code,bk,lbl){
+ document.getElementById("app").innerHTML="<div class='art'><button class='back' id='sh-bk' onclick='"+bk+"'>"+lbl+"</button><h1 id='sh-title'>"+LG[code].n+"</h1><div class='liga-nav'><button class='liga-nav-btn' id='n1' onclick='navTab1()'>Table</button><button class='liga-nav-btn' id='n2' onclick='navTab2()'>Matches</button><button class='liga-nav-btn' id='n3' onclick='navTab3()'>Scorers</button><button class='liga-nav-btn' id='n4' onclick='navTab4()'>Stats</button></div><div id='lc'></div></div>";
+}
+function updateHeader(){
+ var bk=document.getElementById("sh-bk"),ti=document.getElementById("sh-title"),n1=document.getElementById("n1");
+ if(!bk||!ti||!n1)return;
+ if(curTeam){
+  bk.textContent="← Back to "+LG[cur].n;
+  bk.setAttribute("onclick","exitTeam()");
+  ti.innerHTML=cr(curTeam)+" "+curTeam.name;
+  n1.textContent="Overview";
+ }else{
+  bk.textContent="← Back to Home";
+  bk.setAttribute("onclick","home()");
+  ti.textContent=LG[cur].n;
+  n1.textContent="Table";
+ }
+}
+function exitTeam(){curTeam=null;updateHeader();tabTable();window.scrollTo(0,0)}
+function navTab1(){curTeam?teamOverview(curTeam.id):tabTable()}
+function navTab2(){curTeam?teamMatches(curTeam.id):tabMatches()}
+function navTab3(){curTeam?teamScorers(curTeam.id):tabScorers()}
+function navTab4(){curTeam?teamStats(curTeam.id):tabStats()}
+var _oldOL=openLeague;
+openLeague=function(code){curTeam=null;_oldOL(code)};
+var _oldTT=tabTable;
+tabTable=function(){curTeam=null;updateHeader();_oldTT()};
+openTeam=function(id){
+ curTeam={id:id,name:TM[id]?TM[id].name:"Team",crest:TM[id]?TM[id].crest:""};
+ updateHeader();
+ teamOverview(id);
+};
+function teamOverview(id){
+ act("n1");
+ fd("matches").then(function(d){
+  var ms=d.matches.filter(function(m){return m.homeTeam.id==id||m.awayTeam.id==id}).sort(function(a,b){return a.utcDate<b.utcDate?-1:1});
+  if(!ms.length){document.getElementById("lc").innerHTML="<div class='msg'>No matches found.</div>";return}
+  var tm=ms[0].homeTeam.id==id?ms[0].homeTeam:ms[0].awayTeam;
+  TM[id]={name:tm.name||nm(tm),crest:tm.crest||""};
+  curTeam={id:id,name:TM[id].name,crest:TM[id].crest};
+  updateHeader();
+  var fin=ms.filter(function(m){return m.status=="FINISHED"});
+  var up=ms.filter(function(m){return m.status!="FINISHED"&&m.status!="CANCELLED"&&m.status!="POSTPONED"});
+  var w=0,dr=0,l=0,gf=0,ga=0,form=[];
+  fin.forEach(function(m){
+   var home=m.homeTeam.id==id;
+   var a=home?m.score.fullTime.home:m.score.fullTime.away;
+   var b=home?m.score.fullTime.away:m.score.fullTime.home;
+   if(a===null||b===null)return;
+   gf+=a;ga+=b;
+   if(a>b){w++;form.push("W")}else if(a==b){dr++;form.push("D")}else{l++;form.push("L")}
+  });
+  var fc={W:"#4caf50",D:"#f5a623",L:"#e53935"};
+  var f5=form.slice(-5).map(function(x){return "<span style='display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:"+fc[x]+";color:#fff;font-weight:bold;font-size:13px;margin-right:6px'>"+x+"</span>"}).join("");
+  var x="<div style='text-align:center;margin:6px 0 16px'><img src='"+TM[id].crest+"' style='width:72px;height:72px;object-fit:contain' onerror=\"this.style.display='none'\"><h2 style='margin:8px 0 0;color:var(--tx)'>"+TM[id].name+"</h2><button class='favb' id='favb' onclick='favBtn("+id+")'>"+(favHas(id,cur)?"★ In favorites":"☆ Add to favorites")+"</button></div>";
+  x+="<div style='display:flex;justify-content:space-around;text-align:center;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px 6px;margin-bottom:12px'>";
+  x+="<div><b style='font-size:20px;color:#4caf50'>"+w+"</b><br><span style='color:var(--mu);font-size:12px'>Wins</span></div>";
+  x+="<div><b style='font-size:20px;color:#f5a623'>"+dr+"</b><br><span style='color:var(--mu);font-size:12px'>Draws</span></div>";
+  x+="<div><b style='font-size:20px;color:#e53935'>"+l+"</b><br><span style='color:var(--mu);font-size:12px'>Losses</span></div>";
+  x+="<div><b style='font-size:20px'>"+gf+":"+ga+"</b><br><span style='color:var(--mu);font-size:12px'>Goals</span></div></div>";
+  if(f5)x+="<div class='sub'>Form (last 5)</div><div>"+f5+"</div>";
+  x+="<div class='sub'>Next Match</div>"+(up.slice(0,1).map(card).join("")||"<div class='msg'>No upcoming matches.</div>");
+  x+="<div class='sub'>Last Match</div>"+(fin.slice(-1).map(card).join("")||"<div class='msg'>No results yet.</div>");
+  document.getElementById("lc").innerHTML=x;
+  window.scrollTo(0,0);
+ }).catch(fail);
+}
+function teamMatches(id){
+ act("n2");
+ fd("matches").then(function(d){
+  var ms=d.matches.filter(function(m){return m.homeTeam.id==id||m.awayTeam.id==id}).sort(function(a,b){return a.utcDate<b.utcDate?-1:1});
+  var fin=ms.filter(function(m){return m.status=="FINISHED"});
+  var up=ms.filter(function(m){return m.status!="FINISHED"&&m.status!="CANCELLED"&&m.status!="POSTPONED"});
+  var x="<div class='sub'>Upcoming ("+up.length+")</div>"+(up.map(card).join("")||"<div class='msg'>No upcoming matches.</div>");
+  x+="<div class='sub'>Results ("+fin.length+")</div>"+(fin.slice().reverse().map(card).join("")||"<div class='msg'>No results yet.</div>");
+  document.getElementById("lc").innerHTML=x;
+ }).catch(fail);
+}
+function teamScorers(id){
+ act("n3");
+ fd("scorers").then(function(d){
+  var list=(d.scorers||[]).filter(function(x){return x.team&&x.team.id==id});
+  if(!list.length){document.getElementById("lc").innerHTML="<div class='msg'>No scorers data for "+curTeam.name+".</div>";return}
+  SCL=list;
+  var s="<div class='sub'>"+curTeam.name+" · Scorers</div>";
+  SCL.forEach(function(x,i){
+   s+="<div class='res' style='display:flex;gap:12px;align-items:center' onclick='openPlayer("+i+")'><img id='ph"+i+"' alt='' style='width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--soft);flex:none'><div><h3>"+(i+1)+". "+x.player.name+"</h3><p>Goals: "+x.goals+" | Assists: "+(x.assists||0)+" | Matches: "+x.playedMatches+"</p></div></div>";
+  });
+  document.getElementById("lc").innerHTML=s;
+  SCL.forEach(function(x,i){pimg(x.player.name).then(function(src){var e=document.getElementById("ph"+i);if(e&&src)e.src=src})});
+ }).catch(fail);
+}
+function teamStats(id){
+ act("n4");
+ fd("matches").then(function(d){
+  var f=d.matches.filter(function(m){return (m.homeTeam.id==id||m.awayTeam.id==id)&&m.status=="FINISHED"&&m.score.fullTime.home!==null});
+  if(!f.length){document.getElementById("lc").innerHTML="<div class='msg'>No finished matches yet.</div>";return}
+  var w=0,dr=0,l=0,hw=0,aw=0,gf=0,ga=0,cs=0,fts=0,big=null,bd=-99;
+  f.forEach(function(m){
+   var home=m.homeTeam.id==id;
+   var a=home?m.score.fullTime.home:m.score.fullTime.away;
+   var b=home?m.score.fullTime.away:m.score.fullTime.home;
+   gf+=a;ga+=b;
+   if(b==0)cs++;
+   if(a==0)fts++;
+   if(a>b){w++;if(home)hw++;else aw++}else if(a==b){dr++}else{l++}
+   if((a-b)>bd){bd=a-b;big=m}
+  });
+  var n=f.length;
+  var s="<div class='sub'>"+curTeam.name+" · Stats</div>";
+  s+=mrow("Matches played",n)+mrow("Wins / Draws / Losses",w+" / "+dr+" / "+l)+mrow("Win rate",Math.round(w*100/n)+"%")+mrow("Home wins",hw)+mrow("Away wins",aw)+mrow("Goals scored",gf)+mrow("Goals conceded",ga)+mrow("Clean sheets",cs)+mrow("Failed to score",fts);
+  if(big)s+="<div class='sub'>Best Result</div>"+card(big);
+  document.getElementById("lc").innerHTML=s;
+ }).catch(fail);
+}
+
